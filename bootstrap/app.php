@@ -12,12 +12,13 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware): void {
-    $middleware->alias([
-        'role' => \App\Http\Middleware\RoleMiddleware::class,
-    ]);
-    $middleware->redirectUsersTo('/dashboard');
-    $middleware->trustProxies(at: '*');
+        ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'role'  => \App\Http\Middleware\RoleMiddleware::class,
+            'aktif' => \App\Http\Middleware\EnsureUserIsActive::class,
+        ]);
+        $middleware->redirectUsersTo('/dashboard');
+        $middleware->trustProxies(at: '*');
     })
 
     ->withExceptions(function (Exceptions $exceptions): void {
