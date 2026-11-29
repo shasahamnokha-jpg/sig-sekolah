@@ -6,6 +6,7 @@ use App\Models\Sekolah;
 use Illuminate\Http\Request;
 use App\Support\Geometri;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class PetaController extends Controller
 {
@@ -40,7 +41,6 @@ class PetaController extends Controller
     {
         return view('peta.alamat');
     }
-
     // Data GeoJSON sekolah
     public function geojson(Request $request)
     {
@@ -49,6 +49,28 @@ class PetaController extends Controller
             'bbox' => ['nullable', 'regex:/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/'],
         ]);
 
+        // Permintaan dengan bbox bervariasi dan tidak disimpan di cache
+        if ($request->filled('bbox')) {
+            return response()->json($this->susunGeojson($request));
+        }
+
+        // Kunci memuat nomor versi, sehingga naiknya versi membuat cache lama tidak terpakai
+        $kunci = 'peta.sekolah.'
+            . Cache::get('peta.versi', 0) . '.'
+            . md5(json_encode([$request->jenjang, $request->status]));
+
+        $data = Cache::remember(
+            $kunci,
+            now()->addMinutes(5),
+            fn () => $this->susunGeojson($request)
+        );
+
+        return response()->json($data);
+    }
+
+    // Menyusun GeoJSON sekolah dari database
+    private function susunGeojson(Request $request): array
+    {
         $maks = 5000;
 
         $features = Sekolah::with('profil')
@@ -83,14 +105,15 @@ class PetaController extends Controller
                     'jumlah_siswa' => $s->profil?->jumlah_siswa,
                     'jumlah_guru' => $s->profil?->jumlah_guru,
                 ],
-            ]);
+            ])
+            ->all();
 
-        return response()->json([
+                return [
             'type' => 'FeatureCollection',
             'features' => $features,
             'truncated' => $request->filled('bbox')
-                && $features->count() >= $maks,
-        ]);
+                && count($features) >= $maks,
+        ];
     }
 
     public function gabungan()
