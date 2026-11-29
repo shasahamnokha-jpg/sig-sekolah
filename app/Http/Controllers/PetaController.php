@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Sekolah;
 use Illuminate\Http\Request;
 use App\Support\Geometri;
+use Illuminate\Support\Facades\DB;
 
 class PetaController extends Controller
 {
@@ -41,20 +42,21 @@ class PetaController extends Controller
     }
 
     // Data GeoJSON sekolah
-        public function geojson(Request $request)
+    public function geojson(Request $request)
     {
         $request->validate([
-            // urutan bbox: barat,selatan,timur,utara (longitude, latitude, longitude, latitude)
+            // Urutan bbox: barat, selatan, timur, utara
             'bbox' => ['nullable', 'regex:/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/'],
         ]);
 
-        $maks = 5000; // batas jumlah sekolah untuk satu permintaan bbox
+        $maks = 5000;
 
         $features = Sekolah::with('profil')
             ->when($request->jenjang, fn ($q, $j) => $q->where('jenjang', $j))
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
             ->when($request->bbox, function ($q, $bbox) use ($maks) {
-                [$barat, $selatan, $timur, $utara] = array_map('floatval', explode(',', $bbox));
+                [$barat, $selatan, $timur, $utara] =
+                    array_map('floatval', explode(',', $bbox));
 
                 $q->whereBetween('longitude', [$barat, $timur])
                     ->whereBetween('latitude', [$selatan, $utara])
@@ -86,10 +88,12 @@ class PetaController extends Controller
         return response()->json([
             'type' => 'FeatureCollection',
             'features' => $features,
-            'truncated' => $request->filled('bbox') && $features->count() >= $maks,
+            'truncated' => $request->filled('bbox')
+                && $features->count() >= $maks,
         ]);
     }
-        public function gabungan()
+
+    public function gabungan()
     {
         return view('peta.gabungan');
     }
@@ -138,9 +142,9 @@ class PetaController extends Controller
                         'coordinates' => [$hull],
                     ],
                     'properties' => [
-                        'kecamatan'       => $kecamatan,
+                        'kecamatan' => $kecamatan,
                         'jumlah_sekolah' => $kelompok->count(),
-                        'jumlah_siswa'   => (int) $kelompok->sum(
+                        'jumlah_siswa' => (int) $kelompok->sum(
                             fn ($s) => $s->profil?->jumlah_siswa ?? 0
                         ),
                     ],
@@ -150,8 +154,37 @@ class PetaController extends Controller
             ->values();
 
         return response()->json([
-            'type'     => 'FeatureCollection',
+            'type' => 'FeatureCollection',
             'features' => $features,
         ]);
+    }
+
+    // API pencarian sekolah di sekitar lokasi pengguna
+    public function sekitar(Request $request)
+    {
+        $data = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+            'radius' => ['nullable', 'integer', 'between:1,20000'],
+        ]);
+
+        $radius = $data['radius'] ?? 1000;
+
+        $baris = DB::select(
+            'select npsn, nama, jenjang,
+                    extensions.ST_Distance(lokasi, titik.g) as jarak
+             from sekolahs,
+                  (
+                    select extensions.ST_SetSRID(
+                        extensions.ST_MakePoint(?::float8, ?::float8),
+                        4326
+                    )::extensions.geography as g
+                  ) as titik
+             where extensions.ST_DWithin(lokasi, titik.g, ?::float8)
+             order by jarak',
+            [$data['lng'], $data['lat'], $radius]
+        );
+
+        return response()->json($baris);
     }
 }

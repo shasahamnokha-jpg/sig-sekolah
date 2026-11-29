@@ -31,6 +31,7 @@ Route::controller(PetaController::class)->group(function () {
     Route::get('/gabungan', 'gabungan')->name('peta.gabungan');
     Route::get('/batas-kecamatan', 'batas')->name('peta.batas');
     Route::get('/peta-dinamis', 'dinamis')->name('peta.dinamis');
+    Route::get('/data/sekolah-sekitar', 'sekitar')->name('peta.sekitar');
 });
 
 Route::get('/sekolah/{sekolah:npsn}', [SekolahPublikController::class, 'show'])
