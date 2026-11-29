@@ -78,7 +78,15 @@
 
         const urut = urutkanJarak(titik);
         const dekat = urut.slice(0, 3);
-        const dalam = urut.filter((d) => d.jarak <= RADIUS_KM);
+        let dalam;
+try {
+    const r = await fetch('/data/sekolah-sekitar?lat=' + lat + '&lng=' + lng + '&radius=' + (RADIUS_KM * 1000));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const npsnDalam = new Set((await r.json()).map((x) => String(x.npsn)));
+    dalam = urut.filter((d) => npsnDalam.has(String(d.fitur.properties.npsn)));
+} catch (e) {
+    dalam = urut.filter((d) => d.jarak <= RADIUS_KM); // cadangan: Haversine
+}
 
         dalam.forEach((d) => {
             L.circleMarker(Peta.latlng(d.fitur), {
