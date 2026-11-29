@@ -1,17 +1,18 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\PetaController;
-use App\Http\Controllers\SekolahController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ProfilSekolahController;
-use App\Http\Controllers\UserController;
 use App\Http\Controllers\PasswordController;
-use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\PetaController;
+use App\Http\Controllers\ProfilSekolahController;
+use App\Http\Controllers\SekolahController;
 use App\Http\Controllers\SekolahPublikController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
-// di dalam Route::middleware('role:dinas,sekolah')->group(...)
+// Profil sekolah
 Route::get('sekolah/{sekolah}/profil',
     [ProfilSekolahController::class, 'edit'])->name('sekolah.profil.edit');
 Route::put('sekolah/{sekolah}/profil',
@@ -34,6 +35,26 @@ Route::controller(PetaController::class)->group(function () {
     Route::get('/data/sekolah-sekitar', 'sekitar')->name('peta.sekitar');
 });
 
+// Pemeriksaan kesehatan aplikasi dan koneksi database (uji pasca-deploy)
+Route::get('/health', function () {
+    try {
+        DB::select('select 1');
+
+        return response()->json([
+            'status' => 'ok',
+            'database' => 'ok',
+            'waktu' => now()->toIso8601String(),
+        ]);
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'status' => 'error',
+            'database' => 'gagal',
+        ], 503);
+    }
+})->name('health');
+
 Route::get('/sekolah/{sekolah:npsn}', [SekolahPublikController::class, 'show'])
     ->name('sekolah.show');
 
@@ -51,17 +72,17 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->name('logout');
     Route::get('/dashboard', DashboardController::class)
         ->name('dashboard');
-        
+
     // Admin dan Dinas: melihat log aktivitas
-Route::middleware('role:admin,dinas')
-    ->get('/log-aktivitas', [ActivityLogController::class, 'index'])
-    ->name('log.index');
+    Route::middleware('role:admin,dinas')
+        ->get('/log-aktivitas', [ActivityLogController::class, 'index'])
+        ->name('log.index');
 
     // Ubah kata sandi pengguna
-Route::get('/password/edit', [PasswordController::class, 'edit'])
-    ->name('password.edit');
-Route::put('/password/update', [PasswordController::class, 'update'])
-    ->name('password.update');
+    Route::get('/password/edit', [PasswordController::class, 'edit'])
+        ->name('password.edit');
+    Route::put('/password/update', [PasswordController::class, 'update'])
+        ->name('password.update');
 
     // Dinas: daftar, tambah, dan hapus sekolah
     Route::middleware('role:dinas')->prefix('dinas')->name('dinas.')
@@ -70,12 +91,12 @@ Route::put('/password/update', [PasswordController::class, 'update'])
                 ->only(['index', 'create', 'store', 'destroy']);
         });
 
-        // Admin: kelola pengguna
+    // Admin: kelola pengguna
     Route::middleware('role:admin')->prefix('admin')->name('admin.')
         ->group(function () {
             Route::resource('users', UserController::class)->except('show');
             Route::patch('users/{user}/aktif', [UserController::class, 'toggleAktif'])
-                    ->name('users.aktif');
+                ->name('users.aktif');
         });
 
     // Dinas dan Sekolah: ubah data (dibatasi Policy)
