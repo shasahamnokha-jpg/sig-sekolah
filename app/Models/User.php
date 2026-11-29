@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 
 #[Fillable(['name', 'email', 'password', 'role', 'sekolah_id', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
@@ -29,6 +30,13 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'role' => Role::class,
         ];
+    }
+
+        protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (string $value) => mb_strtolower(trim($value)),
+        );
     }
 
     public function sekolah(): BelongsTo
